@@ -1,0 +1,963 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Agent Receipts — a black-box recorder for AI agents</title>
+    <meta name="description" content="Agent Receipts is a free, open-source black-box recorder for AI agents and small-business automations. Every action gets a receipt: what happened, who approved it, what it cost, and how to undo it." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #eef1ec;
+        --surface: #ffffff;
+        --surface-2: #f6f8f5;
+        --ink: #16211b;
+        --muted: #43544a;
+        --line: #ccd4cb;
+        --line-strong: #9fb0a2;
+        --accent: #0a6b4a;
+        --accent-dark: #075239;
+        --accent-ink: #ffffff;
+        --accent-soft: #e2f1e8;
+        --warn-bg: #fdf0cd;
+        --warn-ink: #5f4700;
+        --bad-bg: #fbe3e0;
+        --bad-ink: #8f1d14;
+        --ok-bg: #e2f1e8;
+        --ok-ink: #075239;
+        --neutral-bg: #e8ece8;
+        --neutral-ink: #33413a;
+        --code-bg: #16211b;
+        --code-ink: #d9f2e2;
+        --shadow: 0 1px 2px rgba(22, 33, 27, .08), 0 8px 24px rgba(22, 33, 27, .06);
+        --radius: 10px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0e130f;
+          --surface: #182019;
+          --surface-2: #1f2a21;
+          --ink: #edf3ed;
+          --muted: #b3c1b5;
+          --line: #33443a;
+          --line-strong: #54685a;
+          --accent: #3ec98f;
+          --accent-dark: #3ec98f;
+          --accent-ink: #06231a;
+          --accent-soft: #173528;
+          --warn-bg: #3d3208;
+          --warn-ink: #f5d97a;
+          --bad-bg: #40201c;
+          --bad-ink: #f3a79d;
+          --ok-bg: #173528;
+          --ok-ink: #7fe0b2;
+          --neutral-bg: #26312a;
+          --neutral-ink: #c6d2c8;
+          --code-bg: #0a0f0b;
+          --code-ink: #c9ecd6;
+          --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.3);
+        }
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      @media (prefers-reduced-motion: reduce) {
+        html { scroll-behavior: auto; }
+        * { transition: none !important; }
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        font-size: 16px;
+        line-height: 1.55;
+      }
+      .mono { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+      h1, h2, h3 { font-family: "Archivo", -apple-system, "Segoe UI", sans-serif; line-height: 1.15; margin: 0; }
+      p { margin: 0; }
+      a { color: var(--accent-dark); }
+      @media (prefers-color-scheme: dark) { a { color: var(--accent); } }
+
+      :focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 2px;
+        border-radius: 4px;
+      }
+      .skip-link {
+        position: fixed; left: 12px; top: -80px;
+        background: var(--accent); color: var(--accent-ink);
+        padding: 12px 18px; z-index: 50; font-weight: 700;
+        transition: top .15s ease;
+      }
+      .skip-link:focus { top: 12px; }
+
+      .wrap { max-width: 1160px; margin: 0 auto; padding: 0 20px; }
+
+      /* ---------- Hero ---------- */
+      .hero { padding: 52px 0 8px; }
+      .hero-grid { display: grid; grid-template-columns: 1.25fr .75fr; gap: 36px; align-items: start; }
+      .kicker {
+        display: inline-block; font-family: "IBM Plex Mono", monospace; font-size: .8rem;
+        letter-spacing: .08em; text-transform: uppercase; color: var(--accent-dark);
+        background: var(--accent-soft); border: 1px solid var(--line);
+        padding: 5px 10px; border-radius: 999px; margin-bottom: 18px; font-weight: 600;
+      }
+      @media (prefers-color-scheme: dark) { .kicker { color: var(--accent); } }
+      .hero h1 { font-size: clamp(2.3rem, 5.5vw, 3.6rem); font-weight: 800; letter-spacing: -.01em; }
+      .hero h1 .thin { display: block; font-weight: 500; font-size: .52em; color: var(--muted); margin-top: 10px; letter-spacing: 0; }
+      .hero .lede { margin-top: 20px; font-size: 1.13rem; color: var(--muted); max-width: 56ch; }
+      .hero .lede strong { color: var(--ink); }
+      .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        min-height: 44px; padding: 10px 20px; border-radius: 8px;
+        font: inherit; font-weight: 700; cursor: pointer; text-decoration: none;
+        border: 2px solid var(--accent); background: var(--accent); color: var(--accent-ink);
+        transition: background .15s ease, border-color .15s ease;
+      }
+      .btn:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+      @media (prefers-color-scheme: dark) { .btn:hover { color: #06231a; } }
+      .btn.secondary { background: transparent; color: var(--accent-dark); }
+      @media (prefers-color-scheme: dark) { .btn.secondary { color: var(--accent); } }
+      .btn.secondary:hover { background: var(--accent-soft); color: var(--accent-dark); }
+      @media (prefers-color-scheme: dark) { .btn.secondary:hover { color: var(--accent); } }
+      .btn.small { min-height: 40px; padding: 7px 14px; font-size: .92rem; }
+      .btn.ghost { border-color: var(--line-strong); background: var(--surface); color: var(--ink); }
+      .btn.ghost:hover { background: var(--surface-2); border-color: var(--line-strong); }
+      .hero-note { margin-top: 16px; font-size: .92rem; color: var(--muted); }
+
+      /* mini receipt in hero */
+      .hero-receipt {
+        background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+        box-shadow: var(--shadow); padding: 20px 20px 16px; font-size: .9rem;
+      }
+      .hero-receipt .hr-head {
+        display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+        border-bottom: 2px dashed var(--line); padding-bottom: 10px; margin-bottom: 12px;
+      }
+      .hero-receipt .hr-head strong { font-family: "Archivo", sans-serif; font-size: 1rem; }
+      .hero-receipt dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; }
+      .hero-receipt dt { color: var(--muted); font-family: "IBM Plex Mono", monospace; font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; padding-top: 2px; }
+      .hero-receipt dd { margin: 0; font-weight: 600; }
+      .hero-receipt .hr-foot { border-top: 2px dashed var(--line); margin-top: 12px; padding-top: 10px; color: var(--muted); font-size: .84rem; }
+
+      /* ---------- Totals ---------- */
+      .totals { margin-top: 40px; }
+      .totals-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+      .stat {
+        background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+        padding: 16px 18px; box-shadow: var(--shadow);
+      }
+      .stat .num { font-family: "IBM Plex Mono", monospace; font-size: 1.7rem; font-weight: 600; line-height: 1.1; }
+      .stat .lbl { color: var(--muted); font-size: .88rem; margin-top: 4px; }
+      .stat.attention { border-color: var(--warn-ink); }
+      .stat.attention .num { color: var(--warn-ink); }
+      @media (prefers-color-scheme: dark) { .stat.attention { border-color: var(--warn-ink); } }
+
+      /* ---------- Sections ---------- */
+      section.block { padding: 52px 0 4px; }
+      .section-head { max-width: 68ch; margin-bottom: 24px; }
+      .section-head h2 { font-size: clamp(1.55rem, 3.4vw, 2.1rem); font-weight: 800; }
+      .section-head p { color: var(--muted); margin-top: 10px; font-size: 1.02rem; }
+
+      /* ---------- App layout ---------- */
+      .app-grid { display: grid; grid-template-columns: 380px 1fr; gap: 22px; align-items: start; }
+      .panel {
+        background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+        box-shadow: var(--shadow); padding: 22px;
+      }
+      .panel h3 { font-size: 1.15rem; font-weight: 800; margin-bottom: 4px; }
+      .panel .sub { color: var(--muted); font-size: .9rem; margin-bottom: 16px; }
+      form .field { margin-bottom: 14px; }
+      form label, .filters label { display: block; font-weight: 700; font-size: .9rem; margin-bottom: 5px; }
+      form label .req { color: var(--bad-ink); }
+      form input, form select, form textarea,
+      .filters input, .filters select {
+        width: 100%; min-height: 44px; padding: 9px 11px; font: inherit; font-size: .97rem;
+        color: var(--ink); background: var(--surface); border: 1.5px solid var(--line-strong);
+        border-radius: 7px;
+      }
+      form textarea { min-height: 64px; resize: vertical; }
+      form input:focus, form select:focus, form textarea:focus,
+      .filters input:focus, .filters select:focus { border-color: var(--accent); }
+      .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .form-note { font-size: .85rem; color: var(--muted); margin-top: 12px; }
+      .form-error { display: none; background: var(--bad-bg); color: var(--bad-ink); border-radius: 7px; padding: 10px 12px; font-size: .92rem; margin-bottom: 14px; font-weight: 600; }
+      .form-error.show { display: block; }
+
+      /* toolbar */
+      .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+      .toolbar .spacer { flex: 1; }
+      .filters { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto; gap: 12px; align-items: end; margin-bottom: 8px; }
+      .filters .field { margin: 0; }
+      .results-line { color: var(--muted); font-size: .9rem; margin: 6px 0 14px; }
+
+      /* receipt cards */
+      .receipt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+      .receipt {
+        background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+        box-shadow: var(--shadow); padding: 18px 20px 14px; position: relative;
+      }
+      .receipt::before {
+        content: ""; position: absolute; top: 0; left: 14px; right: 14px; height: 0;
+        border-top: 3px dotted var(--line);
+      }
+      .receipt-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+      .receipt-id { font-family: "IBM Plex Mono", monospace; font-size: .8rem; color: var(--muted); }
+      .receipt-time { font-family: "IBM Plex Mono", monospace; font-size: .8rem; color: var(--muted); margin-left: auto; }
+      .receipt h4 { font-family: "Archivo", sans-serif; font-size: 1.08rem; margin: 0 0 2px; }
+      .receipt .agent-line { color: var(--muted); font-size: .92rem; margin-bottom: 12px; }
+      .receipt dl { margin: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 22px; font-size: .93rem; }
+      .receipt dt { font-family: "IBM Plex Mono", monospace; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+      .receipt dd { margin: 1px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+      .receipt .wide { grid-column: 1 / -1; }
+      .receipt dd.normal { font-weight: 400; }
+      .receipt-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; border-top: 2px dashed var(--line); padding-top: 12px; }
+      .link-btn {
+        background: none; border: none; padding: 8px 6px; min-height: 40px; font: inherit; font-size: .9rem;
+        font-weight: 700; color: var(--accent-dark); cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
+      }
+      @media (prefers-color-scheme: dark) { .link-btn { color: var(--accent); } }
+      .link-btn.danger { color: var(--bad-ink); }
+
+      .badge {
+        display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: .78rem; font-weight: 700;
+        font-family: "IBM Plex Mono", monospace; letter-spacing: .02em;
+      }
+      .badge.ok { background: var(--ok-bg); color: var(--ok-ink); }
+      .badge.warn { background: var(--warn-bg); color: var(--warn-ink); }
+      .badge.bad { background: var(--bad-bg); color: var(--bad-ink); }
+      .badge.neutral { background: var(--neutral-bg); color: var(--neutral-ink); }
+      .badge.sample { background: var(--surface-2); color: var(--muted); border: 1px dashed var(--line-strong); }
+
+      .empty-state {
+        border: 2px dashed var(--line-strong); border-radius: var(--radius); padding: 30px 22px;
+        text-align: center; color: var(--muted); background: var(--surface-2);
+      }
+      .empty-state strong { color: var(--ink); display: block; font-size: 1.05rem; margin-bottom: 6px; }
+
+      .announce {
+        margin-top: 14px; background: var(--ok-bg); color: var(--ok-ink); border-radius: 7px;
+        padding: 10px 12px; font-weight: 600; font-size: .93rem; display: none;
+      }
+      .announce.show { display: block; }
+
+      /* ---------- Proof grid ---------- */
+      .proof-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+      .proof {
+        background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px;
+      }
+      .proof .p-num { font-family: "IBM Plex Mono", monospace; color: var(--accent-dark); font-weight: 600; font-size: .85rem; }
+      @media (prefers-color-scheme: dark) { .proof .p-num { color: var(--accent); } }
+      .proof h3 { font-size: 1.02rem; margin: 6px 0 6px; }
+      .proof p { color: var(--muted); font-size: .93rem; }
+
+      /* ---------- GitHub ---------- */
+      .gh-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: start; }
+      pre.code {
+        background: var(--code-bg); color: var(--code-ink); border-radius: var(--radius);
+        padding: 18px 20px; overflow-x: auto; font-family: "IBM Plex Mono", monospace;
+        font-size: .86rem; line-height: 1.6; margin: 0;
+      }
+      .gh-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+      .gh-points li { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 15px 17px; }
+      .gh-points strong { display: block; margin-bottom: 3px; }
+      .gh-points span { color: var(--muted); font-size: .93rem; }
+
+      /* ---------- Pricing ---------- */
+      .price-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+      .price {
+        background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+        padding: 20px; display: flex; flex-direction: column; box-shadow: var(--shadow);
+      }
+      .price.featured { border: 2px solid var(--accent); }
+      .price .tier { font-family: "IBM Plex Mono", monospace; font-size: .8rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 600; }
+      .price .amount { font-family: "Archivo", sans-serif; font-size: 2rem; font-weight: 800; margin: 8px 0 2px; }
+      .price .amount small { font-size: .95rem; font-weight: 500; color: var(--muted); font-family: inherit; }
+      .price ul { margin: 14px 0 0; padding-left: 18px; color: var(--muted); font-size: .93rem; display: grid; gap: 6px; }
+      .price ul li::marker { color: var(--accent); }
+      .price-strip {
+        margin-top: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+        padding: 18px 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
+      }
+      .price-strip h3 { font-size: 1.02rem; margin-bottom: 5px; }
+      .price-strip p { color: var(--muted); font-size: .93rem; }
+      .price-strip .amt { font-family: "IBM Plex Mono", monospace; font-weight: 600; color: var(--ink); }
+
+      footer { margin-top: 60px; border-top: 1px solid var(--line); padding: 28px 0 44px; color: var(--muted); font-size: .92rem; }
+      footer .foot-grid { display: flex; flex-wrap: wrap; gap: 10px 28px; justify-content: space-between; }
+
+      @media (max-width: 980px) {
+        .hero-grid { grid-template-columns: 1fr; }
+        .app-grid { grid-template-columns: 1fr; }
+        .price-grid { grid-template-columns: repeat(2, 1fr); }
+        .proof-grid { grid-template-columns: repeat(2, 1fr); }
+        .gh-grid { grid-template-columns: 1fr; }
+        .filters { grid-template-columns: 1fr 1fr; }
+      }
+      @media (max-width: 620px) {
+        .totals-grid { grid-template-columns: repeat(2, 1fr); }
+        .price-grid, .proof-grid, .price-strip { grid-template-columns: 1fr; }
+        .receipt dl { grid-template-columns: 1fr; }
+        .field-row { grid-template-columns: 1fr; }
+        .filters { grid-template-columns: 1fr; }
+        .hero { padding-top: 36px; }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip-link" href="#recorder">Skip to the receipt recorder</a>
+
+    <header class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <span class="kicker">Free &amp; open source · MIT license</span>
+          <h1>Agent Receipts
+            <span class="thin">A black-box recorder for AI agents.</span>
+          </h1>
+          <p class="lede">Your agents send the texts, book the jobs, update the website, chase the leads, and spend the money. When a customer asks <strong>“who approved that?”</strong> or a charge looks wrong, memory is not proof. <strong>Agent Receipts gives every automated action a receipt</strong> — what happened, who approved it, what it cost, and how to undo it.</p>
+          <div class="cta-row">
+            <a class="btn" href="#recorder">Log a receipt</a>
+            <a class="btn secondary" href="#pricing">See pricing</a>
+          </div>
+          <p class="hero-note">The core recorder is free forever under the MIT license — self-host it, fork it, ship it. Hosted plans add sync, teams, and alerts for businesses that would rather not run it themselves.</p>
+        </div>
+        <div class="hero-receipt mono" aria-label="Example of an agent receipt">
+          <div class="hr-head"><strong>RECEIPT</strong><span>AR-2026-0101</span></div>
+          <dl>
+            <dt>Agent</dt><dd>Lead Follow-Up Agent</dd>
+            <dt>Action</dt><dd>Sent estimate reminder by SMS</dd>
+            <dt>Customer</dt><dd>Kitchen remodel lead</dd>
+            <dt>Approved</dt><dd>Owner — standing rule</dd>
+            <dt>Cost</dt><dd>$0.04</dd>
+            <dt>Result</dt><dd>Reply received, visit booked</dd>
+            <dt>Undo</dt><dd>Message log kept; no resend</dd>
+          </dl>
+          <p class="hr-foot">If it isn’t on a receipt, it didn’t happen — and if it did happen, there’s a receipt.</p>
+        </div>
+      </div>
+
+      <div class="wrap totals" aria-label="Totals across all receipts">
+        <div class="totals-grid">
+          <div class="stat"><div class="num" id="statActions">0</div><div class="lbl">Actions logged</div></div>
+          <div class="stat"><div class="num" id="statCost">$0.00</div><div class="lbl">Total recorded cost</div></div>
+          <div class="stat" id="statPendingCard"><div class="num" id="statPending">0</div><div class="lbl">Waiting on approval</div></div>
+          <div class="stat"><div class="num" id="statFailed">0</div><div class="lbl">Failed or rolled back</div></div>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <!-- ============ RECORDER ============ -->
+      <section class="block" id="recorder" aria-labelledby="recorder-h">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="recorder-h">The recorder</h2>
+            <p>Add a receipt whenever an agent or automation does something that touches a customer, a calendar, a website, or money. Search, filter, and export the log when you need to show your work. Entries stay in this page while you work — export JSON or CSV to keep a permanent copy.</p>
+          </div>
+
+          <div class="app-grid">
+            <!-- Form -->
+            <div class="panel">
+              <h3 id="form-h">Add a receipt</h3>
+              <p class="sub">Fields marked <span aria-hidden="true" style="color:var(--bad-ink)">*</span> are required.</p>
+              <div class="form-error" id="formError" role="alert"></div>
+              <form id="receiptForm" aria-labelledby="form-h" novalidate>
+                <div class="field">
+                  <label for="fAgent">Agent or automation <span class="req" aria-hidden="true">*</span></label>
+                  <input id="fAgent" name="agent" type="text" required autocomplete="off" placeholder="e.g. Booking Agent" />
+                </div>
+                <div class="field">
+                  <label for="fAction">Action taken <span class="req" aria-hidden="true">*</span></label>
+                  <input id="fAction" name="action" type="text" required autocomplete="off" placeholder="e.g. Booked a drain repair for Tuesday 9 AM" />
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="fCustomer">Customer / job</label>
+                    <input id="fCustomer" name="customer" type="text" autocomplete="off" placeholder="e.g. Johnson — water heater" />
+                  </div>
+                  <div class="field">
+                    <label for="fChannel">Channel</label>
+                    <select id="fChannel" name="channel">
+                      <option>SMS</option>
+                      <option>Email</option>
+                      <option>Phone call</option>
+                      <option>Website</option>
+                      <option>Social media</option>
+                      <option>Ads</option>
+                      <option>CRM</option>
+                      <option>Calendar</option>
+                      <option>Other</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="fCost">Cost (USD)</label>
+                    <input id="fCost" name="cost" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" />
+                  </div>
+                  <div class="field">
+                    <label for="fStatus">Status</label>
+                    <select id="fStatus" name="status">
+                      <option>Completed</option>
+                      <option>In progress</option>
+                      <option>Failed</option>
+                      <option>Rolled back</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="fApproval">Approval</label>
+                    <select id="fApproval" name="approval">
+                      <option>Approved</option>
+                      <option>Pending</option>
+                      <option>Not required</option>
+                      <option>Denied</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="fApprovedBy">Approved by</label>
+                    <input id="fApprovedBy" name="approvedBy" type="text" autocomplete="off" placeholder="e.g. Owner, standing rule" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="fResult">Result</label>
+                  <textarea id="fResult" name="result" placeholder="What came of it? e.g. Customer confirmed; job #4821 created."></textarea>
+                </div>
+                <div class="field">
+                  <label for="fRollback">Rollback / undo note</label>
+                  <textarea id="fRollback" name="rollback" placeholder="How would you undo this? e.g. Prior page version saved; restore from snapshot."></textarea>
+                </div>
+                <button class="btn" type="submit" style="width:100%">Add receipt</button>
+                <p class="form-note">Tip: the two minutes a receipt takes is the difference between “the AI did something” and a record you can hand to a customer, a partner, or your bookkeeper.</p>
+              </form>
+              <div class="announce" id="announce" role="status" aria-live="polite"></div>
+            </div>
+
+            <!-- List -->
+            <div>
+              <div class="filters" role="search">
+                <div class="field">
+                  <label for="q">Search receipts</label>
+                  <input id="q" type="search" placeholder="Agent, action, customer, result…" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label for="filterStatus">Status</label>
+                  <select id="filterStatus">
+                    <option value="">All statuses</option>
+                    <option>Completed</option>
+                    <option>In progress</option>
+                      <option>Failed</option>
+                    <option>Rolled back</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="filterApproval">Approval</label>
+                  <select id="filterApproval">
+                    <option value="">All approvals</option>
+                    <option>Approved</option>
+                    <option>Pending</option>
+                    <option>Not required</option>
+                    <option>Denied</option>
+                  </select>
+                </div>
+                <button class="btn ghost small" type="button" id="clearFilters">Clear</button>
+              </div>
+
+              <div class="toolbar">
+                <button class="btn secondary small" type="button" id="exportJson">Export JSON</button>
+                <button class="btn secondary small" type="button" id="exportCsv">Export CSV</button>
+                <button class="btn secondary small" type="button" id="copySummary">Copy summary</button>
+                <span class="spacer"></span>
+                <button class="btn ghost small" type="button" id="loadSamples">Restore samples</button>
+              </div>
+
+              <p class="results-line" id="resultsLine" aria-live="polite"></p>
+              <ul class="receipt-list" id="receiptList"></ul>
+              <div class="empty-state" id="emptyState" hidden>
+                <strong>No receipts match</strong>
+                Try a different search or filter — or add the first receipt with the form.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ WHAT A RECEIPT PROVES ============ -->
+      <section class="block" aria-labelledby="proof-h">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="proof-h">What one receipt proves</h2>
+            <p>Six facts, captured at the moment the action happens — not reconstructed later from chat logs and memory.</p>
+          </div>
+          <div class="proof-grid">
+            <div class="proof"><span class="p-num">01</span><h3>What happened</h3><p>The exact action, in plain words: the message sent, the job booked, the page changed, the charge run.</p></div>
+            <div class="proof"><span class="p-num">02</span><h3>Who approved it</h3><p>A named person, a standing rule you set, or “no approval needed” — decided before the action, not after a complaint.</p></div>
+            <div class="proof"><span class="p-num">03</span><h3>What it cost</h3><p>API fees, ad spend, per-message charges, refunds. Small numbers that quietly add up get seen while they’re still small.</p></div>
+            <div class="proof"><span class="p-num">04</span><h3>Who it touched</h3><p>The customer or job, and the channel — SMS, email, your website, your ads — so follow-up starts from facts.</p></div>
+            <div class="proof"><span class="p-num">05</span><h3>What resulted</h3><p>Booked, replied, paid, ignored, failed. The outcome sits next to the action, so you can judge the automation itself.</p></div>
+            <div class="proof"><span class="p-num">06</span><h3>How to undo it</h3><p>A rollback note written while the way back is still obvious: the snapshot to restore, the refund path, the message log.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ GITHUB ============ -->
+      <section class="block" aria-labelledby="gh-h">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="gh-h">Open core, on GitHub</h2>
+            <p>Agent Receipts is built to be shared. The recorder is a single dependency-free web page under the MIT license — fork it, star it, open issues, send pull requests. The hosted plans exist for owners who want the same log without running anything.</p>
+          </div>
+          <div class="gh-grid">
+            <div>
+              <pre class="code" aria-label="Repository file structure">agent-receipts/
+├── index.html            # the recorder — no build step
+├── receipts.schema.json  # the receipt format (JSON Schema)
+├── examples/
+│   ├── receipts.json     # sample log
+│   └── receipts.csv
+├── README.md
+└── LICENSE               # MIT
+
+# run it anywhere:
+# open index.html, or serve the folder
+npx serve agent-receipts</pre>
+              <div class="cta-row">
+                <button class="btn secondary" type="button" id="copyReadme">Copy the README starter</button>
+              </div>
+              <p class="hero-note">Publishing checklist: push the folder to a public repo, turn on GitHub Pages for a live demo, tag v0.1.0, and open a “good first issue” list — the receipt schema is the part other tools will build on.</p>
+            </div>
+            <ul class="gh-points">
+              <li><strong>Free core (MIT)</strong><span>The recorder, the receipt schema, JSON/CSV export, and sample data. Yours to use commercially, modify, and redistribute.</span></li>
+              <li><strong>One format, many agents</strong><span>Any tool that can write JSON can file a receipt — a chatbot, a Zap, a script, or a person at a keyboard. That’s what makes it shareable.</span></li>
+              <li><strong>Hosted plans fund the core</strong><span>Sync, teams, alerts, integrations, and client-ready reports are the paid layer. The core stays free; that’s the deal that keeps it maintained.</span></li>
+              <li><strong>No lock-in by design</strong><span>Your log exports to plain JSON and CSV at any time, on any plan — including the free one.</span></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ PRICING ============ -->
+      <section class="block" id="pricing" aria-labelledby="pricing-h">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="pricing-h">Pricing</h2>
+            <p>Start free. Pay when you want the log hosted, shared with a team, or turned into reports for clients. Prices in USD; cancel anytime; your exported data is always yours.</p>
+          </div>
+          <div class="price-grid">
+            <article class="price">
+              <span class="tier">Core</span>
+              <p class="amount">$0</p>
+              <p class="mono" style="color:var(--muted);font-size:.85rem">MIT license · self-hosted</p>
+              <ul>
+                <li>The full recorder on this page</li>
+                <li>Receipt schema + samples</li>
+                <li>JSON &amp; CSV export</li>
+                <li>Community support on GitHub</li>
+              </ul>
+            </article>
+            <article class="price featured">
+              <span class="tier">Pro SaaS</span>
+              <p class="amount">$19<small> /user/mo</small></p>
+              <p class="mono" style="color:var(--muted);font-size:.85rem">Hosted, for one business</p>
+              <ul>
+                <li>Hosted sync across devices</li>
+                <li>Team seats &amp; approval queues</li>
+                <li>Alerts for pending approvals &amp; failures</li>
+                <li>Searchable history, kept for you</li>
+              </ul>
+            </article>
+            <article class="price">
+              <span class="tier">Business</span>
+              <p class="amount">$49<small> /mo</small></p>
+              <p class="mono" style="color:var(--muted);font-size:.85rem">For growing operations</p>
+              <ul>
+                <li>Everything in Pro</li>
+                <li>Integrations (CRM, calendar, billing)</li>
+                <li>Monthly audit reports (PDF)</li>
+                <li>Cost rollups by agent &amp; channel</li>
+              </ul>
+            </article>
+            <article class="price">
+              <span class="tier">Agency</span>
+              <p class="amount">$129<small> /mo</small></p>
+              <p class="mono" style="color:var(--muted);font-size:.85rem">For client work</p>
+              <ul>
+                <li>Everything in Business</li>
+                <li>Separate logs per client</li>
+                <li>Client-ready reporting</li>
+                <li>White-label receipt pages</li>
+              </ul>
+            </article>
+          </div>
+          <div class="price-strip">
+            <div>
+              <h3>Done-for-you setup — <span class="amt">$499 one-time</span></h3>
+              <p>We wire Agent Receipts into your existing agents and automations, set your approval rules, and train your team on reading the log. You bring the automations; you leave with receipts on all of them.</p>
+            </div>
+            <div>
+              <h3>Need the agents too? AI Ready Agents — <span class="amt">$49 / $129 / $299 per month</span></h3>
+              <p>AI Ready Hub builds and runs the agents themselves — lead follow-up, booking, reminders, site updates — and every one of them files Agent Receipts by default, so the proof comes with the work.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap foot-grid">
+        <p><strong style="color:var(--ink)">Agent Receipts</strong> — an AI Ready Hub project. AI Ready Hub is a DBA of Dressmor, LLC.</p>
+        <p>Core released under the MIT license. Receipts record what your automations did; what you do with the record is your call.</p>
+      </div>
+    </footer>
+
+    <script>
+      (function () {
+        "use strict";
+
+        var seq = 105;
+        function nextId() {
+          seq += 1;
+          return "AR-2026-" + String(seq).padStart(4, "0");
+        }
+        function nowStamp() {
+          var d = new Date();
+          return d.toLocaleString(undefined, {
+            year: "numeric", month: "short", day: "numeric",
+            hour: "numeric", minute: "2-digit"
+          });
+        }
+        function money(n) {
+          return "$" + Number(n || 0).toFixed(2);
+        }
+        function esc(s) {
+          return String(s == null ? "" : s)
+            .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        }
+
+        var SAMPLES = [
+          {
+            id: "AR-2026-0101", time: "Dec 5, 2026, 9:14 AM",
+            agent: "Lead Follow-Up Agent",
+            action: "Sent follow-up SMS to a new estimate request",
+            customer: "Kitchen remodel lead", channel: "SMS",
+            cost: 0.04, status: "Completed", approval: "Not required", approvedBy: "Standing rule: reply within 5 minutes",
+            result: "Customer replied; estimate visit booked for Thursday 10 AM.",
+            rollback: "Message log retained in CRM; no resend sent.",
+            sample: true
+          },
+          {
+            id: "AR-2026-0102", time: "Dec 5, 2026, 11:02 AM",
+            agent: "Billing Agent",
+            action: "Drafted invoice reminder email for invoice #1042 ($1,250)",
+            customer: "Harbor Dental — website care plan", channel: "Email",
+            cost: 0.00, status: "In progress", approval: "Pending", approvedBy: "",
+            result: "Draft waiting in outbox for owner review before sending.",
+            rollback: "Nothing sent yet; delete the draft to cancel.",
+            sample: true
+          },
+          {
+            id: "AR-2026-0103", time: "Dec 5, 2026, 1:47 PM",
+            agent: "Site Update Agent",
+            action: "Published holiday hours to the website and Google Business Profile",
+            customer: "Own business", channel: "Website",
+            cost: 0.00, status: "Completed", approval: "Approved", approvedBy: "Owner",
+            result: "Hours live on both; confirmation screenshots saved.",
+            rollback: "Previous hours saved as a snapshot; restore takes one click.",
+            sample: true
+          },
+          {
+            id: "AR-2026-0104", time: "Dec 6, 2026, 8:20 AM",
+            agent: "Ads Agent",
+            action: "Paused ad set after spend hit the daily cap with no bookings",
+            customer: "Own business — lead ads", channel: "Ads",
+            cost: 12.40, status: "Completed", approval: "Approved", approvedBy: "Standing rule: $12 daily cap",
+            result: "Ad set paused at $12.40 spent; owner notified by text.",
+            rollback: "Ad set can be re-enabled in Ads Manager; no charges after pause.",
+            sample: true
+          },
+          {
+            id: "AR-2026-0105", time: "Dec 6, 2026, 10:05 AM",
+            agent: "Reputation Agent",
+            action: "Tried to send a review request after a completed job",
+            customer: "Johnson — water heater install", channel: "SMS",
+            cost: 0.00, status: "Failed", approval: "Not required", approvedBy: "Standing rule: ask after every job",
+            result: "Failed — no mobile number on file for this customer.",
+            rollback: "Nothing was sent. Add the number and re-run, or skip this customer.",
+            sample: true
+          }
+        ];
+
+        var receipts = SAMPLES.slice();
+
+        var listEl = document.getElementById("receiptList");
+        var emptyEl = document.getElementById("emptyState");
+        var resultsLine = document.getElementById("resultsLine");
+        var announceEl = document.getElementById("announce");
+        var announceTimer = null;
+
+        function announce(msg) {
+          announceEl.textContent = msg;
+          announceEl.classList.add("show");
+          if (announceTimer) clearTimeout(announceTimer);
+          announceTimer = setTimeout(function () { announceEl.classList.remove("show"); }, 5000);
+        }
+
+        function statusBadge(status) {
+          if (status === "Completed") return '<span class="badge ok">Completed</span>';
+          if (status === "In progress") return '<span class="badge neutral">In progress</span>';
+          if (status === "Failed") return '<span class="badge bad">Failed</span>';
+          if (status === "Rolled back") return '<span class="badge warn">Rolled back</span>';
+          return '<span class="badge neutral">' + esc(status) + "</span>";
+        }
+        function approvalBadge(r) {
+          if (r.approval === "Approved") return '<span class="badge ok">Approved</span>';
+          if (r.approval === "Pending") return '<span class="badge warn">Pending approval</span>';
+          if (r.approval === "Denied") return '<span class="badge bad">Denied</span>';
+          return '<span class="badge neutral">No approval needed</span>';
+        }
+
+        function matches(r) {
+          var q = document.getElementById("q").value.trim().toLowerCase();
+          var fs = document.getElementById("filterStatus").value;
+          var fa = document.getElementById("filterApproval").value;
+          if (fs && r.status !== fs) return false;
+          if (fa && r.approval !== fa) return false;
+          if (!q) return true;
+          var hay = [r.id, r.agent, r.action, r.customer, r.channel, r.result, r.approvedBy, r.rollback]
+            .join(" ").toLowerCase();
+          return hay.indexOf(q) !== -1;
+        }
+
+        function render() {
+          var shown = receipts.filter(matches);
+          var html = "";
+          shown.forEach(function (r) {
+            html += '<li class="receipt" data-id="' + esc(r.id) + '">'
+              + '<div class="receipt-top">'
+              + statusBadge(r.status) + approvalBadge(r)
+              + (r.sample ? '<span class="badge sample">Sample</span>' : "")
+              + '<span class="receipt-time">' + esc(r.time) + "</span>"
+              + "</div>"
+              + "<h4>" + esc(r.action) + "</h4>"
+              + '<p class="agent-line"><span class="mono">' + esc(r.id) + "</span> · " + esc(r.agent) + "</p>"
+              + "<dl>"
+              + "<div><dt>Customer / job</dt><dd>" + esc(r.customer || "—") + "</dd></div>"
+              + "<div><dt>Channel</dt><dd>" + esc(r.channel) + "</dd></div>"
+              + "<div><dt>Cost</dt><dd>" + money(r.cost) + "</dd></div>"
+              + "<div><dt>Approved by</dt><dd>" + esc(r.approvedBy || (r.approval === "Pending" ? "— waiting —" : "—")) + "</dd></div>"
+              + '<div class="wide"><dt>Result</dt><dd class="normal">' + esc(r.result || "—") + "</dd></div>"
+              + '<div class="wide"><dt>Rollback / undo</dt><dd class="normal">' + esc(r.rollback || "—") + "</dd></div>"
+              + "</dl>"
+              + '<div class="receipt-actions">'
+              + (r.approval === "Pending"
+                  ? '<button type="button" class="link-btn" data-act="approve" data-id="' + esc(r.id) + '">Mark approved by owner</button>'
+                  : "")
+              + '<button type="button" class="link-btn danger" data-act="remove" data-id="' + esc(r.id) + '">Remove receipt</button>'
+              + "</div>"
+              + "</li>";
+          });
+          listEl.innerHTML = html;
+          emptyEl.hidden = shown.length > 0;
+          resultsLine.textContent = "Showing " + shown.length + " of " + receipts.length + " receipts.";
+
+          var totalCost = 0, pending = 0, failed = 0;
+          receipts.forEach(function (r) {
+            totalCost += Number(r.cost || 0);
+            if (r.approval === "Pending") pending += 1;
+            if (r.status === "Failed" || r.status === "Rolled back") failed += 1;
+          });
+          document.getElementById("statActions").textContent = receipts.length;
+          document.getElementById("statCost").textContent = money(totalCost);
+          document.getElementById("statPending").textContent = pending;
+          document.getElementById("statFailed").textContent = failed;
+          document.getElementById("statPendingCard").classList.toggle("attention", pending > 0);
+        }
+
+        listEl.addEventListener("click", function (e) {
+          var btn = e.target.closest("button[data-act]");
+          if (!btn) return;
+          var id = btn.getAttribute("data-id");
+          var act = btn.getAttribute("data-act");
+          var r = null;
+          for (var i = 0; i < receipts.length; i++) { if (receipts[i].id === id) { r = receipts[i]; break; } }
+          if (act === "remove") {
+            receipts = receipts.filter(function (x) { return x.id !== id; });
+            render();
+            announce("Receipt " + id + " removed.");
+          } else if (act === "approve" && r) {
+            r.approval = "Approved";
+            r.approvedBy = "Owner";
+            render();
+            announce("Receipt " + id + " marked approved by owner.");
+          }
+        });
+
+        /* ---------- Form ---------- */
+        var form = document.getElementById("receiptForm");
+        var formError = document.getElementById("formError");
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var agent = document.getElementById("fAgent").value.trim();
+          var action = document.getElementById("fAction").value.trim();
+          if (!agent || !action) {
+            formError.textContent = "Please fill in the agent name and the action taken — a receipt needs both.";
+            formError.classList.add("show");
+            (agent ? document.getElementById("fAction") : document.getElementById("fAgent")).focus();
+            return;
+          }
+          formError.classList.remove("show");
+          var costRaw = document.getElementById("fCost").value;
+          var cost = costRaw === "" ? 0 : parseFloat(costRaw);
+          if (isNaN(cost) || cost < 0) cost = 0;
+          receipts.unshift({
+            id: nextId(),
+            time: nowStamp(),
+            agent: agent,
+            action: action,
+            customer: document.getElementById("fCustomer").value.trim(),
+            channel: document.getElementById("fChannel").value,
+            cost: cost,
+            status: document.getElementById("fStatus").value,
+            approval: document.getElementById("fApproval").value,
+            approvedBy: document.getElementById("fApprovedBy").value.trim(),
+            result: document.getElementById("fResult").value.trim(),
+            rollback: document.getElementById("fRollback").value.trim(),
+            sample: false
+          });
+          form.reset();
+          render();
+          announce("Receipt added. It is at the top of the log.");
+          document.getElementById("fAgent").focus();
+        });
+
+        /* ---------- Filters ---------- */
+        ["q", "filterStatus", "filterApproval"].forEach(function (id) {
+          document.getElementById(id).addEventListener("input", render);
+          document.getElementById(id).addEventListener("change", render);
+        });
+        document.getElementById("clearFilters").addEventListener("click", function () {
+          document.getElementById("q").value = "";
+          document.getElementById("filterStatus").value = "";
+          document.getElementById("filterApproval").value = "";
+          render();
+        });
+        document.getElementById("loadSamples").addEventListener("click", function () {
+          var have = {};
+          receipts.forEach(function (r) { have[r.id] = true; });
+          var added = 0;
+          SAMPLES.forEach(function (s) { if (!have[s.id]) { receipts.push(s); added += 1; } });
+          render();
+          announce(added ? "Sample receipts restored." : "The sample receipts are already in the log.");
+        });
+
+        /* ---------- Export ---------- */
+        function download(name, text, type) {
+          var blob = new Blob([text], { type: type });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement("a");
+          a.href = url; a.download = name;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(url); }, 800);
+        }
+        function plain(r) {
+          return {
+            id: r.id, time: r.time, agent: r.agent, action: r.action,
+            customer: r.customer, channel: r.channel, cost: Number(r.cost || 0),
+            status: r.status, approval: r.approval, approved_by: r.approvedBy,
+            result: r.result, rollback: r.rollback
+          };
+        }
+        document.getElementById("exportJson").addEventListener("click", function () {
+          download("agent-receipts.json", JSON.stringify(receipts.map(plain), null, 2), "application/json");
+          announce("Exported " + receipts.length + " receipts as JSON.");
+        });
+        function csvCell(v) {
+          var s = String(v == null ? "" : v);
+          return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+        }
+        document.getElementById("exportCsv").addEventListener("click", function () {
+          var rows = [["id", "time", "agent", "action", "customer", "channel", "cost_usd", "status", "approval", "approved_by", "result", "rollback"]];
+          receipts.forEach(function (r) {
+            var p = plain(r);
+            rows.push([p.id, p.time, p.agent, p.action, p.customer, p.channel, p.cost.toFixed(2), p.status, p.approval, p.approved_by, p.result, p.rollback].map(csvCell).join(","));
+          });
+          download("agent-receipts.csv", rows.join("\n"), "text/csv");
+          announce("Exported " + receipts.length + " receipts as CSV.");
+        });
+
+        function copyText(text, doneMsg) {
+          function fallback() {
+            var ta = document.createElement("textarea");
+            ta.value = text;
+            ta.setAttribute("readonly", "");
+            ta.style.position = "absolute"; ta.style.left = "-9999px";
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand("copy"); announce(doneMsg); }
+            catch (err) { announce("Copy was blocked by the browser — use Export instead."); }
+            document.body.removeChild(ta);
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () { announce(doneMsg); }, fallback);
+          } else { fallback(); }
+        }
+        document.getElementById("copySummary").addEventListener("click", function () {
+          var totalCost = 0, pending = [];
+          receipts.forEach(function (r) {
+            totalCost += Number(r.cost || 0);
+            if (r.approval === "Pending") pending.push(r);
+          });
+          var lines = [
+            "Agent Receipts — summary",
+            "Actions logged: " + receipts.length,
+            "Total recorded cost: " + money(totalCost),
+            "Waiting on approval: " + pending.length
+          ];
+          pending.forEach(function (r) { lines.push("  • " + r.id + " — " + r.action + " (" + r.agent + ")"); });
+          copyText(lines.join("\n"), "Summary copied to the clipboard.");
+        });
+
+        var README = [
+          "# Agent Receipts",
+          "",
+          "A free, open-source black-box recorder for AI agents and small-business",
+          "automations. Every action an agent takes — a message sent, a job booked,",
+          "a page changed, a dollar spent — gets a receipt: what happened, who",
+          "approved it, what it cost, what resulted, and how to undo it.",
+          "",
+          "## Run it",
+          "",
+          "Open `index.html` in a browser, or serve the folder:",
+          "",
+          "    npx serve agent-receipts",
+          "",
+          "No build step, no dependencies, no account.",
+          "",
+          "## The receipt format",
+          "",
+          "See `receipts.schema.json`. Any tool that can write JSON can file a",
+          "receipt — a chatbot, a Zap, a script, or a person at a keyboard.",
+          "",
+          "## License",
+          "",
+          "MIT. Hosted plans (sync, teams, alerts, reports) are offered by",
+          "AI Ready Hub, a DBA of Dressmor, LLC."
+        ].join("\n");
+        document.getElementById("copyReadme").addEventListener("click", function () {
+          copyText(README, "README starter copied to the clipboard.");
+        });
+
+        render();
+      })();
+    </script>
+  </body>
+</html>
